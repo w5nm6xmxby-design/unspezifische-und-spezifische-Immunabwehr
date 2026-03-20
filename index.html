@@ -1,0 +1,1068 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>VIRUS-ALARM! Visual Novel</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome für kleine UI Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts: Fredoka -->
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        * {
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            user-select: none;
+            touch-action: pan-y; 
+        }
+
+        body {
+            font-family: 'Fredoka', sans-serif;
+            background-color: #0f071a;
+            color: #f8fafc;
+            overflow: hidden; 
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            position: fixed;
+            width: 100%;
+            overscroll-behavior-y: none;
+        }
+
+        .battlefield-bg {
+            background-color: #1a0b2e;
+            background-image: 
+                linear-gradient(rgba(99, 102, 241, 0.15) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(99, 102, 241, 0.15) 1px, transparent 1px);
+            background-size: 40px 40px;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-8px); }
+            40%, 80% { transform: translateX(8px); }
+        }
+        .animate-shake { animation: shake 0.4s ease-in-out; }
+        
+        @keyframes pop {
+            0% { transform: scale(0.8); opacity: 0; }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop { animation: pop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+
+        @keyframes scanline {
+            0% { transform: translateY(-100%); }
+            100% { transform: translateY(100vh); }
+        }
+        .scanline-effect {
+            position: absolute;
+            top: 0; left: 0; right: 0; height: 120px;
+            background: linear-gradient(to bottom, transparent, rgba(99, 102, 241, 0.25), transparent);
+            animation: scanline 3.5s linear infinite;
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        .game-btn {
+            border-bottom-width: 4px;
+            transition: transform 0.1s ease, filter 0.1s ease;
+            min-height: 50px; /* Reduziert für iPad View */
+            touch-action: none; 
+            cursor: pointer;
+        }
+        .game-btn:active {
+            border-bottom-width: 0px;
+            transform: translateY(4px);
+        }
+        
+        .drag-clone {
+            position: fixed;
+            z-index: 9999;
+            pointer-events: none;
+            transform: scale(1.05);
+            box-shadow: 0 15px 25px -5px rgba(0, 0, 0, 0.5), 0 0 15px rgba(99, 102, 241, 0.8);
+            opacity: 0.9;
+            transition: none !important;
+            cursor: grabbing;
+        }
+
+        .forcefield {
+            position: absolute;
+            left: -20px;
+            top: -10%;
+            height: 120%;
+            width: 30px;
+            border-left: 4px solid #4ade80;
+            background: linear-gradient(to right, rgba(74, 222, 128, 0.4), transparent);
+            border-top-left-radius: 50%;
+            border-bottom-left-radius: 50%;
+            box-shadow: -10px 0 15px rgba(74, 222, 128, 0.4);
+            pointer-events: none;
+        }
+        
+        .vn-cursor {
+            display: inline-block;
+            width: 6px;
+            height: 16px;
+            background-color: #5eead4;
+            animation: blink 1s step-end infinite;
+            vertical-align: middle;
+            margin-left: 4px;
+        }
+        @keyframes blink { 50% { opacity: 0; } }
+
+        .mgs-portrait-container {
+            background: radial-gradient(circle at center, #064e3b 0%, #022c22 100%);
+            border-right: 2px solid #0f766e;
+            cursor: pointer;
+        }
+        .scanlines-overlay {
+            background: repeating-linear-gradient(
+                0deg,
+                rgba(0, 0, 0, 0.2),
+                rgba(0, 0, 0, 0.2) 2px,
+                transparent 2px,
+                transparent 4px
+            );
+        }
+
+        .slot-wrapper {
+            /* flex: 1 sorgt dafür, dass sich die Slots dynamisch anpassen und nicht überlaufen */
+            flex: 1;
+            min-height: 45px; 
+        }
+        
+        .slot-wrapper.drag-over .border-cyan-400 {
+            background-color: rgba(34, 211, 238, 0.4) !important;
+            border-style: solid;
+            transform: scale(1.01);
+            box-shadow: 0 0 20px rgba(34, 211, 238, 0.6);
+        }
+
+        .svg-icon-wrapper svg {
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            drop-shadow: 0 2px 4px rgba(0,0,0,0.3);
+        }
+
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(99, 102, 241, 0.5); border-radius: 4px; }
+    </style>
+</head>
+<body>
+
+    <!-- Header -->
+    <header class="bg-[#120822] border-b-2 border-indigo-900 p-1.5 md:p-2 shadow-lg flex-shrink-0 z-20 relative">
+        <div class="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-2">
+            <div class="flex items-center gap-2 text-cyan-400 w-full md:w-auto justify-center md:justify-start">
+                <i class="fa-solid fa-satellite-dish text-lg md:text-xl animate-pulse"></i>
+                <h1 class="text-base md:text-lg lg:text-xl font-bold tracking-widest uppercase">Immunsystem Command Center</h1>
+            </div>
+            <div class="flex flex-wrap justify-center md:justify-end gap-1.5 md:gap-2">
+                <button onclick="game.loadLevel('unspezifisch')" id="btn-unspezifisch" class="px-2 py-1 md:px-3 md:py-1.5 rounded-xl font-bold text-[9px] md:text-[11px] lg:text-xs transition-all bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg uppercase">
+                    1. Unspezifische Abwehr
+                </button>
+                <button onclick="game.loadLevel('spezifisch')" id="btn-spezifisch" class="px-2 py-1 md:px-3 md:py-1.5 rounded-xl font-bold text-[9px] md:text-[11px] lg:text-xs transition-all bg-slate-800 text-slate-400 hover:bg-slate-700 border border-slate-700 uppercase">
+                    2. Spezifische Abwehr
+                </button>
+                <button onclick="game.loadLevel('sicherung')" id="btn-sicherung" class="px-2 py-1 md:px-3 md:py-1.5 rounded-xl font-bold text-[9px] md:text-[11px] lg:text-xs transition-all bg-slate-800 text-slate-400 hover:bg-slate-700 border border-slate-700 uppercase flex items-center gap-1">
+                    <i class="fa-solid fa-clipboard-check"></i> 3. System-Check
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="flex-grow flex flex-col max-w-7xl mx-auto w-full p-1.5 md:p-2 lg:p-3 gap-2 md:gap-3 overflow-hidden relative">
+        
+        <!-- TOP: Live Feed Battlefield -->
+        <!-- Nimmt den restlichen Platz ein -->
+        <div class="relative flex-grow min-h-[40vh] rounded-2xl md:rounded-3xl border-2 md:border-4 border-indigo-800 battlefield-bg shadow-[0_0_30px_rgba(55,48,163,0.3)] overflow-hidden flex flex-col md:flex-row">
+            
+            <div class="scanline-effect"></div>
+            <div id="live-feed-layer" class="absolute inset-0 z-0 overflow-hidden pointer-events-none"></div>
+
+            <!-- Status Overlay Top Left -->
+            <div class="absolute top-2 left-2 md:top-3 md:left-3 z-10 bg-[#0f071a]/80 backdrop-blur-md border border-indigo-500/50 rounded-lg md:rounded-xl p-2 md:p-3 text-[9px] md:text-[10px] lg:text-xs font-mono text-cyan-300 shadow-xl">
+                <div class="flex items-center gap-2 mb-1.5"><div class="w-2.5 h-2.5 rounded-full bg-red-500 animate-ping"></div><span class="font-bold">VIRUS-AKTIVITÄT: KRITISCH</span></div>
+                <div class="flex items-center gap-2 mb-1.5"><div class="w-2.5 h-2.5 rounded-full bg-green-500 shadow-[0_0_8px_#22c55e]"></div><span class="font-bold">SYSTEM-INTEGRITÄT: <span id="progress-text" class="text-white">0%</span></span></div>
+                <div class="h-1.5 w-full bg-slate-800 rounded-full mt-2 overflow-hidden border border-slate-700">
+                    <div id="progress-bar" class="h-full bg-gradient-to-r from-cyan-600 to-cyan-400 transition-all duration-700 ease-out" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <!-- Left Side: Empty space for enemies -->
+            <div class="w-full md:w-5/12 h-full z-10 pointer-events-none"></div>
+
+            <!-- Right Side: The Defense Slots (HUD Targets) -->
+            <div id="defense-zone" class="w-full md:w-7/12 h-full z-10 flex flex-col p-2 md:p-3 relative border-t-2 md:border-t-0 md:border-l-4 border-indigo-500/50 bg-indigo-950/40 backdrop-blur-sm overflow-y-auto scroll-smooth" style="touch-action: pan-y;">
+                <div class="absolute top-0 right-0 bg-indigo-600 text-white text-[8px] md:text-[9px] px-3 py-1 rounded-bl-lg font-bold tracking-widest shadow-md z-20">SCANNER-ZIELGEBIET</div>
+                <!-- Reduziertes Padding oben/unten (pt-6 pb-6 statt pt-8 pb-12), engere Gaps -->
+                <div id="slots-container" class="flex flex-col gap-1.5 md:gap-2 relative pt-5 pb-5 w-full h-full"></div>
+            </div>
+            
+        </div>
+
+        <!-- BOTTOM: Visual Novel Console & Multiple Choice Options -->
+        <!-- Fixierte Höhe optimiert für iPad (ca. 28vh-30vh) -->
+        <div class="flex-shrink-0 h-[32vh] md:h-[28vh] lg:h-[26vh] flex flex-col md:flex-row gap-2 md:gap-3">
+            
+            <!-- Visual Novel Dialogue Box -->
+            <div class="w-full md:w-3/5 bg-[#150a2b] rounded-2xl md:rounded-3xl border border-indigo-500 shadow-xl flex relative overflow-hidden group cursor-pointer" onclick="game.fastForwardDialogue()">
+                
+                <!-- SVG MGS Codec Style Portrait -->
+                <div class="w-20 md:w-28 lg:w-36 flex-shrink-0 mgs-portrait-container relative overflow-hidden flex items-end justify-center transition-all hover:brightness-110" onclick="game.provideHelp(event)">
+                    <div class="absolute inset-0 scanlines-overlay z-20 pointer-events-none"></div>
+                    
+                    <div class="absolute top-1.5 left-1.5 bg-blue-600 text-white text-[7px] md:text-[8px] font-bold px-1.5 py-0.5 rounded shadow-lg border border-blue-400 z-30 animate-pulse pointer-events-none flex items-center gap-1">
+                        <i class="fa-solid fa-satellite-dish"></i> SUPPORT
+                    </div>
+
+                    <svg viewBox="0 0 200 250" class="w-full h-auto transform translate-y-2 group-hover:scale-105 transition-transform duration-700 relative z-10 pointer-events-none" preserveAspectRatio="xMidYMax meet">
+                        <!-- Coat / Shoulders -->
+                        <polygon points="10,250 190,250 150,170 50,170" fill="#064e3b"/>
+                        <polygon points="50,170 80,250 120,250 150,170 100,190" fill="#022c22"/>
+                        <!-- Neck -->
+                        <polygon points="80,170 120,170 120,130 80,130" fill="#020617"/>
+                        <!-- Face Base -->
+                        <polygon points="65,60 135,60 135,110 115,145 85,145 65,110" fill="#0d9488"/>
+                        <!-- Face Shadows -->
+                        <polygon points="100,60 135,60 135,110 115,145 100,145 110,110 100,90" fill="#0f766e"/>
+                        <polygon points="125,60 135,60 135,110 125,130" fill="#042f2e"/>
+                        <!-- Hair -->
+                        <polygon points="50,70 60,35 100,25 140,35 150,70 135,55 100,45 65,55" fill="#ccfbf1"/>
+                        <polygon points="100,25 140,35 150,70 135,55 100,45" fill="#5eead4"/>
+                        <!-- Glasses -->
+                        <polygon points="68,80 96,80 96,95 68,95" fill="#f0fdfa" opacity="0.9"/>
+                        <polygon points="104,80 132,80 132,95 104,95" fill="#f0fdfa" opacity="0.9"/>
+                        <rect x="96" y="85" width="8" height="4" fill="#f0fdfa"/>
+                        <!-- Mouth -->
+                        <polygon points="85,125 115,125 100,130" fill="#020617"/>
+                    </svg>
+                </div>
+                
+                <div class="flex-grow p-2 md:p-3 lg:p-4 flex flex-col relative bg-gradient-to-r from-[#150a2b] to-[#1e113a]">
+                    <div class="absolute top-2 right-3 text-[8px] md:text-[9px] font-mono text-emerald-400 border border-emerald-500/50 bg-emerald-900/30 px-1.5 py-0.5 rounded">COM-LINK AKTIV</div>
+                    <h3 class="text-teal-300 font-bold text-sm md:text-base lg:text-lg uppercase tracking-widest mb-1 md:mb-2 border-b border-teal-800/50 pb-1 inline-block" id="vn-speaker">Dr. Weißblut</h3>
+                    <p class="text-slate-200 text-[10px] md:text-xs lg:text-sm leading-snug md:leading-relaxed font-medium min-h-[3rem] md:min-h-[4rem] overflow-y-auto">
+                        <span id="vn-text">System wird hochgefahren...</span><span class="vn-cursor"></span>
+                    </p>
+                    <div class="mt-auto pt-1 text-right">
+                        <span class="text-[8px] md:text-[9px] text-slate-500 uppercase tracking-widest animate-pulse">Tippen zum Überspringen</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Multiple Choice Panel -->
+            <div class="w-full md:w-2/5 bg-[#150a2b] rounded-2xl md:rounded-3xl border border-purple-500 shadow-xl flex flex-col overflow-hidden relative">
+                <div class="bg-gradient-to-r from-purple-900 to-indigo-900 p-1.5 md:p-2 text-center text-[9px] md:text-[11px] font-bold text-white uppercase tracking-widest border-b border-purple-400 flex-shrink-0">
+                    Einsatz <span id="step-counter" class="text-yellow-400 text-sm md:text-base">1</span>: Ziehen oder Tippen
+                </div>
+                
+                <div id="options-container" class="flex-grow p-2 md:p-3 grid grid-cols-2 gap-2 md:gap-2.5 content-start md:content-center bg-[#0f071a] overflow-y-auto">
+                    <!-- Buttons injected here -->
+                </div>
+                
+                <div id="options-overlay" class="absolute inset-0 bg-[#0f071a]/80 backdrop-blur-md hidden flex-col items-center justify-center z-10 border-t border-cyan-500">
+                    <i class="fa-solid fa-satellite-dish text-3xl md:text-4xl mb-2 text-cyan-400 animate-pulse"></i>
+                    <p class="font-bold text-cyan-400 uppercase tracking-widest text-xs md:text-sm text-center px-3" id="overlay-text">Sektor Gesichert</p>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Chapter Quiz Modal (Zur Abfrage am Ende eines Kapitels) -->
+    <div id="quiz-modal" class="fixed inset-0 bg-black/95 backdrop-blur-lg hidden items-center justify-center z-[60] p-3 md:p-4 opacity-0 transition-opacity duration-300">
+        <div class="bg-gradient-to-b from-[#1a0b2e] to-[#0f071a] rounded-2xl md:rounded-3xl p-5 md:p-8 max-w-2xl w-full shadow-[0_0_60px_rgba(34,211,238,0.2)] border-2 border-cyan-500 transform scale-95 transition-transform duration-300 relative overflow-hidden" id="quiz-modal-content">
+            
+            <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-cyan-400 to-transparent animate-pulse"></div>
+
+            <div class="flex items-center gap-3 mb-4 md:mb-5 border-b border-indigo-500/30 pb-3">
+                <i class="fa-solid fa-microchip text-2xl md:text-3xl text-cyan-400"></i>
+                <div>
+                    <h2 class="text-lg md:text-2xl font-black text-white uppercase tracking-widest">System-Analyse erforderlich</h2>
+                    <p class="text-cyan-400 text-[10px] md:text-xs font-mono">AUTORISIERUNG DURCH TEAMLEITUNG</p>
+                </div>
+            </div>
+
+            <p id="quiz-question" class="text-slate-200 text-sm md:text-base mb-5 leading-relaxed font-medium bg-indigo-900/30 p-3 md:p-4 rounded-xl border border-indigo-500/20"></p>
+            
+            <div id="quiz-options" class="flex flex-col gap-2 md:gap-3">
+                <!-- Quiz Buttons injected here -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Success Modal -->
+    <div id="success-modal" class="fixed inset-0 bg-black/90 backdrop-blur-md hidden items-center justify-center z-50 p-3 md:p-4 opacity-0 transition-opacity duration-300">
+        <div class="bg-[#1a0b2e] rounded-2xl md:rounded-3xl p-5 md:p-10 max-w-2xl w-full shadow-[0_0_60px_rgba(74,222,128,0.4)] border-2 md:border-4 border-green-500 transform scale-95 transition-transform duration-300 text-center relative overflow-hidden" id="success-modal-content">
+            <div class="absolute -top-16 -left-16 w-48 h-48 bg-green-500/20 rounded-full blur-3xl"></div>
+            <div class="absolute -bottom-16 -right-16 w-48 h-48 bg-cyan-500/20 rounded-full blur-3xl"></div>
+
+            <i class="fa-solid fa-shield-virus text-5xl md:text-6xl text-green-400 mb-4 drop-shadow-[0_0_15px_rgba(74,222,128,0.8)]"></i>
+            <h2 class="text-2xl md:text-4xl font-black text-white mb-3 uppercase tracking-widest">Mission Erfolgreich</h2>
+            <p id="success-summary" class="text-cyan-50 text-xs md:text-base mb-6 leading-relaxed bg-black/50 p-3 md:p-5 rounded-xl md:rounded-2xl border border-cyan-500/40 shadow-inner">Zusammenfassung hier.</p>
+            
+            <div class="flex flex-col sm:flex-row gap-2 md:gap-3 justify-center">
+                <button onclick="game.resetLevel()" class="px-5 py-2.5 md:px-6 md:py-3 bg-slate-700 hover:bg-slate-600 text-white rounded-xl font-bold uppercase tracking-wider transition-colors min-h-[45px] md:min-h-[50px] text-xs md:text-sm">
+                    <i class="fa-solid fa-rotate-right mr-1.5"></i> Neustart
+                </button>
+                <button onclick="game.nextLevel()" id="btn-next-level" class="px-5 py-2.5 md:px-6 md:py-3 bg-gradient-to-r from-green-500 to-emerald-600 text-white rounded-xl font-bold uppercase tracking-wider shadow-[0_0_15px_rgba(74,222,128,0.6)] transition-all min-h-[45px] md:min-h-[50px] text-xs md:text-sm flex items-center justify-center">
+                    Nächste Mission <i class="fa-solid fa-forward-step ml-1.5"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- EIGENE VEKTOR-GRAFIKEN (SVGs) ---
+        const svgLibrary = {
+            haut: `<svg viewBox="0 0 100 100" fill="currentColor"><rect x="5" y="15" width="90" height="20" rx="3" /><rect x="5" y="40" width="40" height="20" rx="3" /><rect x="50" y="40" width="45" height="20" rx="3" /><rect x="5" y="65" width="90" height="20" rx="3" /></svg>`,
+            schleim: `<svg viewBox="0 0 100 100" fill="currentColor"><path d="M5,80 Q25,50 50,80 T95,80 L95,95 L5,95 Z" opacity="0.6"/><path d="M20,80 L20,30 M40,85 L40,35 M60,80 L60,25 M80,85 L80,35" stroke="currentColor" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="50" cy="20" r="12" fill="#22c55e"/></svg>`,
+            magen: `<svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M40,15 L40,35 L15,80 A10,10 0 0,0 25,95 L75,95 A10,10 0 0,0 85,80 L60,35 L60,15 M30,15 L70,15" /><path d="M22,70 Q50,55 78,70 L72,90 L28,90 Z" fill="currentColor" stroke="none"/><circle cx="45" cy="45" r="5" fill="currentColor"/><circle cx="60" cy="55" r="3" fill="currentColor"/></svg>`,
+            makro: `<svg viewBox="0 0 100 100" fill="currentColor"><path d="M15,50 C15,15 45,5 65,15 C85,25 95,60 75,85 C50,105 15,85 15,50 Z" /><circle cx="65" cy="40" r="8" fill="#0f172a"/><path d="M60,30 Q65,25 70,30" stroke="#0f172a" stroke-width="4" fill="none"/></svg>`,
+            virus: `<svg viewBox="0 0 100 100" fill="currentColor"><circle cx="50" cy="50" r="28"/><path d="M50,10 L50,22 M50,90 L50,78 M10,50 L22,50 M90,50 L78,50 M22,22 L30,30 M78,78 L70,70 M22,78 L30,70 M78,22 L70,30" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="50" cy="50" r="12" fill="#4c0519"/></svg>`,
+            thelfer: `<svg viewBox="0 0 100 100" fill="currentColor"><circle cx="50" cy="50" r="32"/><path d="M50,15 L50,-5 M35,5 L65,5" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle cx="50" cy="50" r="12" fill="#0f172a"/></svg>`,
+            bzelle: `<svg viewBox="0 0 100 100" fill="currentColor"><circle cx="50" cy="50" r="35"/><circle cx="50" cy="50" r="18" fill="none" stroke="#0f172a" stroke-width="5"/><circle cx="50" cy="50" r="6" fill="#0f172a"/></svg>`,
+            plasma: `<svg viewBox="0 0 100 100" fill="currentColor"><circle cx="50" cy="50" r="38"/><path d="M25,65 L25,40 L45,25 L65,40 L65,65 Z" fill="#0f172a"/><rect x="40" y="10" width="10" height="20" fill="#0f172a"/></svg>`,
+            anti: `<svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"><path d="M50,55 L50,95 M50,55 L15,15 M50,55 L85,15 M15,15 L35,35 M85,15 L65,35"/></svg>`,
+            gedaechtnis: `<svg viewBox="0 0 100 100" fill="currentColor"><circle cx="50" cy="50" r="38"/><rect x="32" y="32" width="36" height="36" rx="4" fill="#0f172a"/><rect x="40" y="38" width="20" height="12" fill="currentColor"/></svg>`,
+            antibiotika: `<svg viewBox="0 100 100" fill="currentColor"><rect x="15" y="35" width="70" height="30" rx="15" transform="rotate(30 50 50)"/><path d="M40,25 L60,75" stroke="#0f172a" stroke-width="6" transform="rotate(30 50 50)"/></svg>`,
+            rotblut: `<svg viewBox="0 0 100 100" fill="currentColor"><circle cx="50" cy="50" r="40"/><circle cx="50" cy="50" r="15" fill="#450a0a" opacity="0.3"/></svg>`
+        };
+
+        const cardStyles = {
+            haut: 'bg-orange-600 border-orange-800 text-orange-100',
+            schleim: 'bg-pink-600 border-pink-800 text-pink-100',
+            magen: 'bg-green-600 border-green-800 text-green-100',
+            makro: 'bg-blue-600 border-blue-800 text-blue-100',
+            virus: 'bg-rose-700 border-rose-900 text-rose-100',
+            thelfer: 'bg-teal-600 border-teal-800 text-teal-100',
+            bzelle: 'bg-purple-600 border-purple-800 text-purple-100',
+            plasma: 'bg-indigo-600 border-indigo-800 text-indigo-100',
+            anti: 'bg-yellow-500 border-yellow-700 text-yellow-900',
+            gedaechtnis: 'bg-sky-600 border-sky-800 text-sky-100',
+            antibiotika: 'bg-slate-600 border-slate-800 text-slate-100',
+            rotblut: 'bg-red-800 border-red-950 text-red-200'
+        };
+
+        const blockRegistry = [
+            { id: 'haut', name: 'Haut', svg: svgLibrary.haut, style: cardStyles.haut },
+            { id: 'schleimhaut', name: 'Schleimhäute', svg: svgLibrary.schleim, style: cardStyles.schleim },
+            { id: 'magen', name: 'Magensäure', svg: svgLibrary.magen, style: cardStyles.magen },
+            { id: 'makrophage1', name: 'Fresszelle', svg: svgLibrary.makro, style: cardStyles.makro },
+            { id: 'erreger', name: 'Das Virus', svg: svgLibrary.virus, style: cardStyles.virus },
+            { id: 'makrophage2', name: 'Riesenfresszelle', svg: svgLibrary.makro, style: cardStyles.makro },
+            { id: 'thelfer', name: 'T-Helferzelle', svg: svgLibrary.thelfer, style: cardStyles.thelfer },
+            { id: 'bzelle', name: 'B-Lymphozyt', svg: svgLibrary.bzelle, style: cardStyles.bzelle },
+            { id: 'plasma', name: 'Plasmazelle', svg: svgLibrary.plasma, style: cardStyles.plasma },
+            { id: 'antikoerper', name: 'Antikörper', svg: svgLibrary.anti, style: cardStyles.anti },
+            { id: 'gedaechtnis', name: 'Gedächtniszelle', svg: svgLibrary.gedaechtnis, style: cardStyles.gedaechtnis },
+            { id: 'antibiotika', name: 'Antibiotikum', svg: svgLibrary.antibiotika, style: cardStyles.antibiotika }, 
+            { id: 'rotblut', name: 'Rotes Blutkörp.', svg: svgLibrary.rotblut, style: cardStyles.rotblut } 
+        ];
+
+        const gameData = {
+            unspezifisch: {
+                id: 'unspezifisch',
+                introText: "Teamleitung! Ein Erreger-Angriff wurde registriert. Fahren Sie die unspezifische Immunabwehr hoch. Analysieren Sie das Zielgebiet im Scanner und wählen Sie die passende Barriere!",
+                summary: "Hervorragende Arbeit! Die unspezifische Abwehr steht. Sie verhindert allgemein, dass Erreger tief in den Körper gelangen. Schaffen sie es doch, werden sie unspezifisch von Fresszellen im Gewebe unschädlich gemacht (Phagozytose).",
+                quiz: {
+                    question: "Dr. Weißblut an Teamleitung: Bevor wir den Sektor final freigeben, fassen Sie kurz zusammen. Was ist das Hauptmerkmal der unspezifischen Immunabwehr, die wir gerade aufgebaut haben?",
+                    options: [
+                        { text: "Sie richtet sich allgemein und ohne Unterschied gegen alle eindringenden Fremdkörper.", isCorrect: true },
+                        { text: "Sie wirkt gezielt gegen einen ganz bestimmten Erreger und bildet Gedächtniszellen.", isCorrect: false },
+                        { text: "Sie produziert Y-förmige Antikörper, die im Blut zirkulieren.", isCorrect: false }
+                    ]
+                },
+                slots: [
+                    { id: 'haut', hint: "Benötigt: Mechanische Barriere. Eine dicke, undurchdringliche äußere Schutzschicht für unseren gesamten Körper.", vnSuccess: "Exzellente Entscheidung, Teamleitung! Die Hautbarriere ist intakt. Kein physisches Durchkommen für diese Viren an dieser Front!" },
+                    { id: 'schleimhaut', hint: "Eindringlinge in den Atemwegen! Benötigt: Klebriges Sekret und feine Flimmerhärchen zum Abtransport.", vnSuccess: "Perfekte Zuordnung! Die Schleimhäute sind aktiv. Sehen Sie im Feed, wie die Viren im Sekret feststecken und sicher abtransportiert werden?" },
+                    { id: 'magen', hint: "Feinde im Verdauungstrakt! Benötigt: Extreme chemische Barriere (ätzend, pH-Wert 1-2).", vnSuccess: "Brillant! Das Säure-Bad im Magen steht. Ein pH-Wert von 1-2 zersetzt die Eindringlinge gnadenlos. Sehr effektiv!" },
+                    { id: 'makrophage1', hint: "Erreger im Gewebe! Benötigt: Patrouillierende Zellen, die Fremdkörper einfach umfließen und 'auffressen'.", vnSuccess: "Hervorragend! Die Makrophagen sind im Gewebe eingetroffen. Sie umfließen die Viren und verdauen sie durch Phagozytose. Sauberer Einsatz!" }
+                ],
+                flowType: 'list'
+            },
+            spezifisch: {
+                id: 'spezifisch',
+                introText: "Alarm! Ein aggressives Virus hat die unspezifische Abwehr überwunden. Wir zünden nun die spezifische Immunabwehr! Diese arbeitet hochpräzise gegen diesen einen Erreger. Jeder Schritt baut auf dem vorherigen auf.",
+                summary: "Exzellente Taktik! Das Schlüssel-Schloss-Prinzip der Antikörper hat den Feind extrem spezifisch und effektiv verklumpt. Die Gedächtniszellen haben den Bauplan gespeichert – bei einem erneuten Angriff dieses Virus sind wir sofort abwehrbereit!",
+                quiz: {
+                    question: "Dr. Weißblut: Systemanalyse erforderlich. Was charakterisiert die von uns gerade hochgefahrene spezifische Immunabwehr?",
+                    options: [
+                        { text: "Sie wehrt Erreger ausschließlich mechanisch durch Haut und Schleimhäute ab.", isCorrect: false },
+                        { text: "Sie erlernt die Abwehr gegen einen bestimmten Erreger, nutzt das Schlüssel-Schloss-Prinzip und bildet ein Gedächtnis.", isCorrect: true },
+                        { text: "Sie reagiert auf jeden Erreger gleich und verhindert allgemein das Eindringen in den Körper.", isCorrect: false }
+                    ]
+                },
+                slots: [
+                    { id: 'erreger', hint: "Einsatz 1: Welcher Erreger hat die erste Barriere durchbrochen und vermehrt sich nun?", vnSuccess: "Verstanden. Wir haben das Virus im System markiert. Die Infektion läuft, aber jetzt wissen die Truppen, womit wir es zu tun haben." },
+                    { id: 'makrophage2', hint: "Einsatz 2: Welche Zelle verdaut das Virus zuerst und präsentiert Bruchstücke (Antigene) an ihrer Oberfläche als Warnung?", vnSuccess: "Exzellent! Die Riesenfresszelle hat den Erreger verschlungen und präsentiert nun die Antigene. Die Zielkoordinaten sind im System!" },
+                    { id: 'thelfer', hint: "Einsatz 3: Wer erkennt dieses Warnsignal als Erstes und funkt wichtige Botenstoffe an die restliche Armee?", vnSuccess: "Gut kombiniert! Die T-Helferzelle hat die Antigene erkannt und schüttet massiv Botenstoffe aus. Die Armee ist alarmiert!" },
+                    { id: 'bzelle', hint: "Einsatz 4: Welche ruhende Zelle wird durch diese Botenstoffe alarmiert und beginnt sich zu teilen?", vnSuccess: "Wunderbar! Die B-Lymphozyten haben den Befehl empfangen und vermehren sich jetzt explosionsartig. Unsere Truppenstärke wächst enorm!" },
+                    { id: 'plasma', hint: "Einsatz 5: Zu was entwickeln sich diese geteilten Zellen? (Hinweis: Sie fungieren als gigantische 'Waffenfabriken')", vnSuccess: "Genialer Schachzug! Aus den B-Zellen werden gigantische Plasmazellen – unsere ultimativen Waffenfabriken sind online und produzieren!" },
+                    { id: 'antikoerper', hint: "Einsatz 6: Welche Y-förmigen Eiweiße passen genau an das Virus (Schlüssel-Schloss) und verklumpen es?", vnSuccess: "Das ist der Durchbruch! Die massenhaft produzierten Antikörper passen perfekt nach dem Schlüssel-Schloss-Prinzip. Die Viren verklumpen!" },
+                    { id: 'gedaechtnis', hint: "Einsatz 7: Welche Zellen bleiben übrig, um den Bauplan der Abwehrwaffe dauerhaft zu speichern?", vnSuccess: "Hervorragend, Teamleitung! Die Gedächtniszellen haben den Code gespeichert. Bei einem erneuten Angriff reagieren wir ohne Verzögerung!" }
+                ],
+                flowType: 'sequence'
+            },
+            sicherung: {
+                id: 'sicherung',
+                introText: "Teamleitung! Bevor wir das System in den Ruhezustand versetzen, müssen wir das Protokoll abschließen. Bestätigen Sie im System-Check Ihr Wissen zu den Abwehrmechanismen!",
+                summary: "Systemprotokoll fehlerfrei! Sie haben das Prinzip der unspezifischen und spezifischen Immunabwehr meisterhaft verstanden. Das Command Center geht nun in den Ruhezustand.",
+                slots: [
+                    { id: 'magen', hint: "System-Frage 1: Welche UNSPEZIFISCHE Barriere zerstört Erreger chemisch durch einen extrem sauren pH-Wert?", vnSuccess: "Korrekt. Die Magensäure ist eine gnadenlose chemische Barriere, die allen Erregern zusetzt." },
+                    { id: 'makrophage1', hint: "System-Frage 2: Welche Zellen gehören zur UNSPEZIFISCHEN Abwehr und 'fressen' Eindringlinge im Gewebe?", vnSuccess: "Korrekt. Fresszellen (Makrophagen) nutzen die Phagozytose zur allgemeinen Gefahrenabwehr." },
+                    { id: 'thelfer', hint: "System-Frage 3: Welche Zelle ist quasi der 'General' der SPEZIFISCHEN Abwehr und schlägt mit Botenstoffen Alarm?", vnSuccess: "Korrekt. Die T-Helferzelle koordiniert den gezielten Gegenschlag." },
+                    { id: 'plasma', hint: "System-Frage 4: Welche Zelle ist die eigentliche 'Waffenfabrik' und produziert unzählige Antikörper ins Blut?", vnSuccess: "Korrekt. Plasmazellen produzieren unsere Antikörper am Fließband." },
+                    { id: 'antikoerper', hint: "System-Frage 5: Wie nennt man die Y-förmigen Eiweiße, die exakt an die Erreger binden und sie verklumpen?", vnSuccess: "Korrekt. Antikörper sind unsere präzisesten Waffen (Schlüssel-Schloss-Prinzip)." },
+                    { id: 'gedaechtnis', hint: "System-Frage 6: Wer sorgt für die langfristige Immunität, indem der Bauplan des Erregers gespeichert wird?", vnSuccess: "Korrekt. Gedächtniszellen sichern unser Überleben bei zukünftigen Infektionen." }
+                ],
+                flowType: 'list'
+            }
+        };
+
+        const game = {
+            currentLevelId: 'unspezifisch',
+            currentStepIndex: 0,
+            placedBlocks: {},
+            
+            // TRACKING FREIGESCHALTETER LEVEL
+            unlockedLevels: ['unspezifisch'],
+            
+            enemyInterval: null,
+            enemies: [],
+            animationFrameId: null,
+            
+            typeTimeout: null,
+            isTyping: false,
+            currentFullText: "",
+
+            draggedBlockId: null,
+            dragClone: null,
+
+            init() {
+                this.loadLevel('unspezifisch');
+                this.setupPointerEvents();
+            },
+
+            loadLevel(levelId) {
+                // GESPERRT: Abbruch, wenn Level nicht freigeschaltet
+                if (!this.unlockedLevels.includes(levelId)) return;
+
+                this.currentLevelId = levelId;
+                this.currentStepIndex = 0;
+                this.placedBlocks = {};
+                
+                this.updateNavUI();
+
+                document.getElementById('options-overlay').classList.add('hidden');
+                document.getElementById('options-overlay').classList.remove('flex');
+
+                this.render();
+                this.updateProgress();
+                this.startLiveFeed();
+                
+                this.speak(gameData[levelId].introText);
+            },
+
+            // AKTUALISIERT DIE HEADER-BUTTONS BASIEREND AUF DEM FORTSCHRITT
+            updateNavUI() {
+                const levels = [
+                    { id: 'unspezifisch', name: '1. Unspezifische Abwehr', icon: '' },
+                    { id: 'spezifisch', name: '2. Spezifische Abwehr', icon: '' },
+                    { id: 'sicherung', name: '3. System-Check', icon: 'fa-clipboard-check' }
+                ];
+                
+                levels.forEach(lvl => {
+                    const btn = document.getElementById(`btn-${lvl.id}`);
+                    if (!btn) return;
+                    
+                    const isUnlocked = this.unlockedLevels.includes(lvl.id);
+                    const isActive = this.currentLevelId === lvl.id;
+                    
+                    let iconHtml = lvl.icon ? `<i class="fa-solid ${lvl.icon}"></i> ` : '';
+                    if (!isUnlocked) {
+                        iconHtml = `<i class="fa-solid fa-lock text-slate-500 mr-1"></i> `;
+                    }
+                    
+                    btn.innerHTML = `${iconHtml}${lvl.name}`;
+                    
+                    if (isActive) {
+                        btn.className = 'px-2 py-1 md:px-3 md:py-1.5 rounded-xl font-bold text-[9px] md:text-[11px] lg:text-xs bg-cyan-500 text-indigo-900 shadow-[0_0_10px_rgba(6,182,212,0.5)] border-b-2 md:border-b-4 border-cyan-700 transform -translate-y-0.5 md:-translate-y-1 uppercase transition-all flex items-center gap-1';
+                    } else if (isUnlocked) {
+                        btn.className = 'px-2 py-1 md:px-3 md:py-1.5 rounded-xl font-bold text-[9px] md:text-[11px] lg:text-xs bg-indigo-900/50 border border-indigo-700 text-indigo-300 hover:bg-indigo-800 transition-all uppercase flex items-center gap-1 cursor-pointer';
+                    } else {
+                        // GESPERRTES DESIGN
+                        btn.className = 'px-2 py-1 md:px-3 md:py-1.5 rounded-xl font-bold text-[9px] md:text-[11px] lg:text-xs bg-[#120822] border border-indigo-900/30 text-indigo-800 uppercase flex items-center gap-1 cursor-not-allowed opacity-50';
+                    }
+                });
+            },
+
+            unlockNext() {
+                if (this.currentLevelId === 'unspezifisch' && !this.unlockedLevels.includes('spezifisch')) {
+                    this.unlockedLevels.push('spezifisch');
+                } else if (this.currentLevelId === 'spezifisch' && !this.unlockedLevels.includes('sicherung')) {
+                    this.unlockedLevels.push('sicherung');
+                }
+                this.updateNavUI();
+            },
+
+            resetLevel() {
+                this.currentStepIndex = 0;
+                this.placedBlocks = {};
+                
+                document.getElementById('options-overlay').classList.add('hidden');
+                document.getElementById('options-overlay').classList.remove('flex');
+
+                this.render();
+                this.updateProgress();
+                this.closeModal();
+                this.speak("System wurde zurückgesetzt. Wir müssen die Verteidigungslinie komplett neu aufbauen, Teamleitung.");
+            },
+
+            speak(text, speaker = "Dr. Weißblut") {
+                const textEl = document.getElementById('vn-text');
+                document.getElementById('vn-speaker').innerText = speaker;
+                
+                clearTimeout(this.typeTimeout);
+                this.currentFullText = text;
+                textEl.innerHTML = '';
+                this.isTyping = true;
+                
+                let i = 0;
+                const type = () => {
+                    if (i < text.length) {
+                        textEl.innerHTML = text.substring(0, i + 1) + '<span class="vn-cursor"></span>';
+                        i++;
+                        this.typeTimeout = setTimeout(type, 15); // Sehr schnelles Tippen
+                    } else {
+                        this.isTyping = false;
+                        textEl.innerHTML = text + '<span class="vn-cursor"></span>';
+                    }
+                };
+                type();
+            },
+
+            fastForwardDialogue() {
+                if (this.isTyping) {
+                    clearTimeout(this.typeTimeout);
+                    document.getElementById('vn-text').innerHTML = this.currentFullText + '<span class="vn-cursor"></span>';
+                    this.isTyping = false;
+                }
+            },
+
+            provideHelp(event) {
+                if (event) event.stopPropagation();
+
+                const levelData = gameData[this.currentLevelId];
+                
+                if (this.currentStepIndex >= levelData.slots.length) {
+                    this.speak("Der Sektor ist gesichert. Es liegen keine weiteren Bedrohungen vor.", "Dr. Weißblut (Support)");
+                    return;
+                }
+
+                const currentSlot = levelData.slots[this.currentStepIndex];
+                let hint = "";
+
+                // Gezielte taktische Vermutungen statt direkter "Tipps"
+                switch(currentSlot.id) {
+                    case 'haut': hint = "Sensorik-Analyse: Der Feind attackiert unsere äußere Hülle. Ich gehe davon aus, dass wir unsere flächenmäßig größte mechanische Schutzschicht mobilisieren müssen."; break;
+                    case 'schleimhaut': hint = "Sensorik-Analyse: Viren im Atemtrakt registriert. Eine Kombination aus klebrigem Sekret und einem mechanischen Abtransport-System wäre hier taktisch klug."; break;
+                    case 'magen': hint = "Sensorik-Analyse: Der Feind wurde über die Nahrung aufgenommen. Wir sollten ihn in eine extrem saure, lebensfeindliche Umgebung leiten."; break;
+                    case 'makrophage1': hint = "Sensorik-Analyse: Gewebe-Durchbruch! Wir sollten umgehend patrouillierende Einheiten entsenden, die Fremdkörper einfach umschließen und auflösen."; break;
+                    case 'erreger': hint = "System-Analyse: Die Warnlampen blinken, aber uns fehlt das exakte Ziel. Wir müssen zuerst den Auslöser dieser Infektion in den Fokus nehmen."; break;
+                    case 'makrophage2': hint = "System-Analyse: Feind ist im Gewebe. Wir benötigen jetzt dringend eine große Aufklärungseinheit, die das Virus zerlegt und seine Strukturen als Warnung präsentiert."; break;
+                    case 'thelfer': hint = "System-Analyse: Warnsignale sind bestätigt, aber die Spezialeinheiten schlafen. Eine koordinierende Zelle muss dringend Botenstoffe zur Alarmierung ausschütten."; break;
+                    case 'bzelle': hint = "System-Analyse: Botenstoffe registriert. Die passenden ruhenden Lymphozyten (Typ B) müssen nun alarmiert werden, damit sie sich massiv teilen."; break;
+                    case 'plasma': hint = "System-Analyse: Die Zellteilung läuft. Wir müssen diese Einheiten nun zu gigantischen, produzierenden 'Waffenfabriken' hochstufen."; break;
+                    case 'antikoerper': hint = "System-Analyse: Die Fabriken sind online. Es ist Zeit, die Y-förmigen Spezialproteine freizusetzen, die den Feind passgenau verklumpen."; break;
+                    case 'gedaechtnis': hint = "System-Analyse: Die akute Gefahr ist gebannt. Wir müssen dringend Einheiten abstellen, die diesen genetischen Bauplan für die Zukunft archivieren."; break;
+                    default: hint = "Support-Analyse: Überprüfen Sie die Sensor-Daten im rechten Panel. Dort liegt der Schlüssel zur nächsten Einheit.";
+                }
+
+                this.speak(hint, "Dr. Weißblut (Support)");
+                
+                const portrait = document.querySelector('.mgs-portrait-container');
+                if(portrait) {
+                    portrait.classList.add('ring-4', 'ring-cyan-400');
+                    setTimeout(() => portrait.classList.remove('ring-4', 'ring-cyan-400'), 1000);
+                }
+            },
+
+            chooseOption(blockId) {
+                const levelData = gameData[this.currentLevelId];
+                const currentSlot = levelData.slots[this.currentStepIndex];
+
+                if (blockId === currentSlot.id) {
+                    const block = blockRegistry.find(b => b.id === blockId);
+                    this.placedBlocks[currentSlot.id] = block;
+                    
+                    this.speak(currentSlot.vnSuccess);
+                    this.currentStepIndex++;
+                    
+                    this.updateProgress();
+                    this.render();
+
+                    setTimeout(() => {
+                        const filledSlot = document.getElementById(`filled-${currentSlot.id}`);
+                        if(filledSlot) filledSlot.classList.add('animate-pop');
+                    }, 10);
+
+                    setTimeout(() => {
+                        if(this.currentStepIndex < levelData.slots.length) {
+                            const nextSlotEl = document.getElementById(`slot-${levelData.slots[this.currentStepIndex].id}`);
+                            if(nextSlotEl) {
+                                nextSlotEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                            }
+                        }
+                    }, 150);
+
+                    // Check if Level is finished
+                    if (this.currentStepIndex >= levelData.slots.length) {
+                        document.getElementById('overlay-text').innerText = this.currentLevelId === 'sicherung' ? 'Protokoll Vollständig' : 'Sektor Gesichert';
+                        document.getElementById('options-overlay').classList.remove('hidden');
+                        document.getElementById('options-overlay').classList.add('flex');
+                        
+                        setTimeout(() => {
+                            if (levelData.quiz) {
+                                this.showChapterQuizModal();
+                            } else {
+                                this.unlockNext(); // Unlock immediately if no quiz
+                                this.showSuccessModal();
+                            }
+                        }, 2500);
+                    }
+
+                } else {
+                    this.speak("Negativ! Das ist die falsche Auswahl. Fordern Sie Support an, indem Sie auf mein Porträt links unten tippen!");
+                    const btn = document.getElementById(`btn-opt-${blockId}`);
+                    if(btn) {
+                        btn.classList.add('animate-shake', 'border-red-500', 'bg-red-900');
+                        setTimeout(() => btn.classList.remove('animate-shake', 'border-red-500', 'bg-red-900'), 400);
+                    }
+                }
+            },
+
+            // --- QUIZ LOGIC FOR CHAPTER END ---
+            showChapterQuizModal() {
+                const quizData = gameData[this.currentLevelId].quiz;
+                document.getElementById('quiz-question').innerText = quizData.question;
+                
+                const optionsContainer = document.getElementById('quiz-options');
+                optionsContainer.innerHTML = '';
+
+                // Shuffle options
+                const shuffledOptions = this.shuffleArray([...quizData.options]);
+
+                shuffledOptions.forEach(opt => {
+                    const btn = document.createElement('button');
+                    btn.className = "text-left p-3 md:p-4 rounded-xl border-2 border-indigo-500/50 bg-[#120822] hover:bg-indigo-900 hover:border-cyan-400 text-slate-200 text-xs md:text-sm font-medium transition-all shadow-md";
+                    btn.innerText = opt.text;
+                    btn.onclick = () => this.handleQuizAnswer(opt.isCorrect, btn);
+                    optionsContainer.appendChild(btn);
+                });
+
+                const modal = document.getElementById('quiz-modal');
+                const content = document.getElementById('quiz-modal-content');
+                
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+                void modal.offsetWidth; // trigger reflow
+                modal.classList.add('opacity-100');
+                content.classList.remove('scale-95');
+                content.classList.add('scale-100');
+            },
+
+            closeChapterQuizModal() {
+                const modal = document.getElementById('quiz-modal');
+                const content = document.getElementById('quiz-modal-content');
+                
+                modal.classList.remove('opacity-100');
+                content.classList.remove('scale-100');
+                content.classList.add('scale-95');
+                setTimeout(() => {
+                    modal.classList.add('hidden');
+                    modal.classList.remove('flex');
+                }, 300);
+            },
+
+            handleQuizAnswer(isCorrect, btn) {
+                if (isCorrect) {
+                    btn.classList.remove('border-indigo-500/50', 'bg-[#120822]', 'hover:bg-indigo-900');
+                    btn.classList.add('border-green-500', 'bg-green-900/50', 'text-white');
+                    
+                    setTimeout(() => {
+                        this.closeChapterQuizModal();
+                        this.unlockNext(); // Erfolg -> Freischaltung des nächsten Levels
+                        this.showSuccessModal();
+                    }, 1000);
+                } else {
+                    btn.classList.remove('border-indigo-500/50', 'bg-[#120822]', 'hover:bg-indigo-900');
+                    btn.classList.add('border-red-500', 'bg-red-900/50', 'text-white', 'animate-shake');
+                    
+                    // Falsche Antwort: Bestrafung (Reset)
+                    setTimeout(() => {
+                        this.closeChapterQuizModal();
+                        this.resetLevel();
+                        this.speak("Falsche Einschätzung! Systemkompromittierung erkannt! Ein fataler Fehler. Wir müssen die Abwehrlinie komplett neu aufbauen!");
+                    }, 1500);
+                }
+            },
+
+            // --- POINTER EVENTS ---
+            setupPointerEvents() {
+                document.body.addEventListener('pointerdown', (e) => {
+                    const btn = e.target.closest('.game-btn');
+                    if(btn && !btn.disabled && e.isPrimary) {
+                        this.handlePointerDown(e, btn);
+                    }
+                });
+
+                document.body.addEventListener('pointermove', (e) => {
+                    if(this.dragClone && e.isPrimary) {
+                        this.handlePointerMove(e);
+                    }
+                });
+
+                document.body.addEventListener('pointerup', (e) => {
+                    if(this.dragClone && e.isPrimary) {
+                        this.handlePointerUp(e);
+                    }
+                });
+
+                document.body.addEventListener('pointercancel', (e) => {
+                    if(this.dragClone && e.isPrimary) {
+                        this.handlePointerUp(e);
+                    }
+                });
+            },
+
+            handlePointerDown(e, btn) {
+                if (e.pointerType === 'mouse') e.preventDefault(); 
+                
+                this.draggedBlockId = btn.dataset.blockId;
+                
+                this.dragClone = btn.cloneNode(true);
+                this.dragClone.className = `drag-clone flex flex-col items-center justify-center p-1.5 rounded-xl border-[3px] md:border-4 ${btn.className.match(/bg-[a-z]+-\d+/)[0]} ${btn.className.match(/text-[a-z]+-\d+/)[0]}`;
+                this.dragClone.style.width = btn.offsetWidth + 'px';
+                this.dragClone.style.height = btn.offsetHeight + 'px';
+                
+                this.dragClone.style.left = (e.clientX - btn.offsetWidth / 2) + 'px';
+                this.dragClone.style.top = (e.clientY - btn.offsetHeight / 2) + 'px';
+                document.body.appendChild(this.dragClone);
+                
+                btn.style.opacity = '0.4';
+                document.body.setPointerCapture(e.pointerId);
+            },
+
+            handlePointerMove(e) {
+                e.preventDefault(); 
+                
+                this.dragClone.style.left = (e.clientX - this.dragClone.offsetWidth / 2) + 'px';
+                this.dragClone.style.top = (e.clientY - this.dragClone.offsetHeight / 2) + 'px';
+
+                this.dragClone.style.display = 'none';
+                const elemBelow = document.elementFromPoint(e.clientX, e.clientY);
+                this.dragClone.style.display = 'flex';
+
+                document.querySelectorAll('.slot-wrapper').forEach(s => s.classList.remove('drag-over'));
+                
+                if (elemBelow) {
+                    const slotWrapper = elemBelow.closest('.slot-wrapper');
+                    if (slotWrapper && slotWrapper.dataset.isActive === "true") {
+                        slotWrapper.classList.add('drag-over');
+                    }
+                }
+            },
+
+            handlePointerUp(e) {
+                document.body.releasePointerCapture(e.pointerId);
+                if (!this.dragClone) return;
+                
+                document.body.removeChild(this.dragClone);
+                this.dragClone = null;
+
+                const originalBtn = document.getElementById(`btn-opt-${this.draggedBlockId}`);
+                if(originalBtn) originalBtn.style.opacity = '1';
+
+                const elemBelow = document.elementFromPoint(e.clientX, e.clientY);
+                const slotWrapper = elemBelow ? elemBelow.closest('.slot-wrapper') : null;
+
+                document.querySelectorAll('.slot-wrapper').forEach(s => s.classList.remove('drag-over'));
+
+                if (slotWrapper && slotWrapper.dataset.isActive === "true") {
+                    this.chooseOption(this.draggedBlockId);
+                } else if (!slotWrapper) {
+                    this.chooseOption(this.draggedBlockId);
+                }
+                
+                this.draggedBlockId = null;
+            },
+
+            updateProgress() {
+                const total = gameData[this.currentLevelId].slots.length;
+                const percent = (this.currentStepIndex / total) * 100;
+                document.getElementById('progress-text').innerText = `${Math.round(percent)}%`;
+                document.getElementById('progress-bar').style.width = `${percent}%`;
+            },
+
+            render() {
+                this.renderSlots();
+                if (this.currentStepIndex < gameData[this.currentLevelId].slots.length) {
+                    this.renderOptions();
+                }
+            },
+
+            shuffleArray(array) {
+                const newArr = [...array];
+                for (let i = newArr.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [newArr[i], newArr[j]] = [newArr[j], newArr[i]];
+                }
+                return newArr;
+            },
+
+            renderOptions() {
+                const container = document.getElementById('options-container');
+                container.innerHTML = '';
+                
+                const levelData = gameData[this.currentLevelId];
+                const currentSlotId = levelData.slots[this.currentStepIndex].id;
+
+                document.getElementById('step-counter').innerText = (this.currentStepIndex + 1);
+
+                const correctBlock = blockRegistry.find(b => b.id === currentSlotId);
+                let distractors = blockRegistry.filter(b => b.id !== currentSlotId);
+                distractors = this.shuffleArray(distractors).slice(0, 3);
+                const finalOptions = this.shuffleArray([correctBlock, ...distractors]);
+
+                finalOptions.forEach(block => {
+                    const btn = document.createElement('button');
+                    btn.id = `btn-opt-${block.id}`;
+                    btn.dataset.blockId = block.id; 
+                    
+                    btn.className = `game-btn flex flex-col items-center justify-center p-1 md:p-1.5 lg:p-2 rounded-xl border-[3px] md:border-4 ${block.style} shadow-md`;
+                    
+                    btn.innerHTML = `
+                        <div class="w-6 h-6 md:w-8 md:h-8 lg:w-10 lg:h-10 mb-0.5 svg-icon-wrapper pointer-events-none">
+                            ${block.svg}
+                        </div>
+                        <span class="font-bold text-[9px] md:text-[10px] lg:text-[11px] text-center leading-tight pointer-events-none px-1">${block.name}</span>
+                    `;
+                    container.appendChild(btn);
+                });
+            },
+
+            renderSlots() {
+                const container = document.getElementById('slots-container');
+                container.innerHTML = '';
+                const levelData = gameData[this.currentLevelId];
+                const isSequence = levelData.flowType === 'sequence';
+
+                levelData.slots.forEach((slot, index) => {
+                    const isPlaced = index < this.currentStepIndex;
+                    const isActive = index === this.currentStepIndex;
+                    const placedBlock = isPlaced ? blockRegistry.find(b => b.id === slot.id) : null;
+
+                    const slotWrapper = document.createElement('div');
+                    slotWrapper.className = "relative flex flex-col justify-center slot-wrapper transition-all duration-300 w-full min-h-0"; 
+                    slotWrapper.dataset.slotId = slot.id;
+                    slotWrapper.dataset.isActive = isActive; 
+                    
+                    if (isPlaced) {
+                        slotWrapper.innerHTML = `
+                            <div id="filled-${slot.id}" class="flex items-center gap-2 md:gap-3 p-1.5 md:p-2 lg:p-2.5 rounded-xl md:rounded-2xl border border-green-500 bg-[#0f172a]/90 backdrop-blur shadow-[0_0_15px_rgba(74,222,128,0.2)] relative z-10 w-full ml-auto pointer-events-none">
+                                <div class="forcefield"></div>
+                                <div class="flex-shrink-0 w-10 h-10 md:w-12 md:h-12 lg:w-14 lg:h-14 rounded-lg md:rounded-xl flex items-center justify-center text-white ${placedBlock.style} svg-icon-wrapper p-1.5 shadow-inner" style="border-width: 2px;">
+                                    ${placedBlock.svg}
+                                </div>
+                                <div class="flex-grow text-cyan-100 z-10 opacity-90 overflow-hidden">
+                                    <p class="text-[9px] md:text-[10px] lg:text-[11px] font-bold text-green-400 uppercase tracking-widest mb-0.5 whitespace-nowrap overflow-hidden text-ellipsis"><i class="fa-solid fa-check mr-1"></i> ${this.currentLevelId === 'sicherung' ? 'Korrekt:' : 'Stationiert:'} ${placedBlock.name}</p>
+                                    <p class="text-[8px] md:text-[9px] lg:text-[10px] leading-tight line-clamp-2 md:line-clamp-3 italic text-slate-300">Schritt abgeschlossen.</p>
+                                </div>
+                            </div>
+                        `;
+                    } else if (isActive) {
+                        slotWrapper.innerHTML = `
+                            <div id="slot-${slot.id}" class="flex items-center gap-2 md:gap-3 p-1.5 md:p-2 lg:p-2.5 rounded-xl md:rounded-2xl border-[3px] border-cyan-400 bg-cyan-900/60 shadow-[0_0_15px_rgba(34,211,238,0.5)] animate-pulse backdrop-blur-md z-10 w-full ml-auto transform scale-[1.02] transition-transform origin-right pointer-events-none">
+                                <div class="flex-shrink-0 w-10 h-10 md:w-12 md:h-12 lg:w-14 lg:h-14 rounded-lg md:rounded-xl border-[3px] border-cyan-400 border-dashed flex items-center justify-center text-cyan-400 bg-black/60 relative overflow-hidden shadow-inner">
+                                    <i class="fa-solid fa-crosshairs text-xl md:text-2xl animate-spin-slow"></i>
+                                </div>
+                                <div class="flex-grow text-white">
+                                    <p class="text-[8px] md:text-[9px] lg:text-[10px] font-mono text-cyan-300 mb-1 bg-cyan-950/80 inline-block px-1.5 py-0.5 rounded border border-cyan-800"><i class="fa-solid fa-radar mr-1"></i> ZIEL-DATEN / FRAGE:</p>
+                                    <p class="text-[9px] md:text-[10px] lg:text-[12px] font-semibold leading-tight drop-shadow-md text-slate-100">${slot.hint}</p>
+                                </div>
+                            </div>
+                        `;
+                    } else {
+                        slotWrapper.innerHTML = `
+                            <div class="flex items-center gap-2 md:gap-3 p-1.5 md:p-2 lg:p-2.5 rounded-xl md:rounded-2xl border border-indigo-800/50 bg-[#0f071a]/80 backdrop-blur-sm z-10 w-full ml-auto opacity-60 grayscale pointer-events-none">
+                                <div class="flex-shrink-0 w-8 h-8 md:w-10 md:h-10 lg:w-12 lg:h-12 rounded-lg md:rounded-xl border border-indigo-700 flex items-center justify-center text-indigo-700 bg-black/40">
+                                    <i class="fa-solid fa-lock text-sm md:text-base lg:text-lg"></i>
+                                </div>
+                                <div class="flex-grow text-indigo-400">
+                                    <p class="text-[8px] md:text-[9px] lg:text-[10px] font-mono tracking-widest">STANDBY / GESPERRT</p>
+                                </div>
+                            </div>
+                        `;
+                    }
+                    container.appendChild(slotWrapper);
+
+                    if (isSequence && index < levelData.slots.length - 1) {
+                        const connector = document.createElement('div');
+                        // Positionierung für die vertikale Linie optimiert (weiter links und etwas höher)
+                        connector.className = "absolute left-[24px] md:left-[30px] lg:left-[35px] top-[70%] w-1 md:w-1.5 bg-indigo-800/50 z-0 pointer-events-none rounded-full";
+                        connector.style.height = "60%";
+                        if (index < this.currentStepIndex) {
+                            connector.className = "absolute left-[24px] md:left-[30px] lg:left-[35px] top-[70%] w-1 md:w-1.5 bg-green-500 shadow-[0_0_10px_#4ade80] z-0 pointer-events-none rounded-full";
+                        }
+                        slotWrapper.appendChild(connector);
+                    }
+                });
+            },
+
+            startLiveFeed() {
+                if (this.enemyInterval) clearInterval(this.enemyInterval);
+                if (this.animationFrameId) cancelAnimationFrame(this.animationFrameId);
+                
+                const feed = document.getElementById('live-feed-layer');
+                feed.innerHTML = '';
+                this.enemies = [];
+                
+                this.enemyInterval = setInterval(() => {
+                    if (this.enemies.length < 20) this.spawnEnemy();
+                }, 800);
+                
+                const update = () => {
+                    this.updateLiveFeed();
+                    this.animationFrameId = requestAnimationFrame(update);
+                };
+                update();
+            },
+
+            spawnEnemy() {
+                const feed = document.getElementById('live-feed-layer');
+                const enemyEl = document.createElement('div');
+                
+                enemyEl.innerHTML = svgLibrary.virus;
+                
+                const colors = ['text-rose-500', 'text-red-500', 'text-pink-500'];
+                const randomColor = colors[Math.floor(Math.random() * colors.length)];
+                
+                enemyEl.className = `absolute ${randomColor}/90 drop-shadow-[0_0_10px_rgba(225,29,72,1)] z-0 pointer-events-none flex justify-center items-center`;
+                
+                const size = Math.random() * 15 + 25; // Etwas kleinere Viren
+                enemyEl.style.width = `${size}px`;
+                enemyEl.style.height = `${size}px`;
+                
+                const startY = Math.random() * 85 + 5;
+                enemyEl.style.top = startY + '%';
+                enemyEl.style.left = '-10%'; 
+                
+                const spinDuration = Math.random() * 5 + 3;
+                enemyEl.style.animation = `spin ${spinDuration}s linear infinite`;
+                
+                feed.appendChild(enemyEl);
+                this.enemies.push({ el: enemyEl, x: -10, y: startY, speed: Math.random() * 0.15 + 0.1 });
+            },
+
+            updateLiveFeed() {
+                const numSlots = gameData[this.currentLevelId].slots.length;
+                const slotHeight = 100 / numSlots;
+                for (let i = this.enemies.length - 1; i >= 0; i--) {
+                    let en = this.enemies[i];
+                    en.x += en.speed;
+                    en.el.style.left = en.x + '%';
+                    
+                    if (en.x > 35 && en.x < 45) {
+                        const slotIndex = Math.floor(en.y / slotHeight);
+                        if (slotIndex >= 0 && slotIndex < numSlots) {
+                            if (slotIndex < this.currentStepIndex) {
+                                en.el.style.animation = 'none'; 
+                                en.el.innerHTML = '<i class="fa-solid fa-burst text-cyan-300 drop-shadow-[0_0_15px_#22d3ee] animate-ping" style="font-size:2rem;"></i>';
+                                
+                                const elToRemove = en.el;
+                                setTimeout(() => { if(elToRemove.parentNode) elToRemove.parentNode.removeChild(elToRemove); }, 400);
+                                this.enemies.splice(i, 1);
+                                continue; 
+                            }
+                        }
+                    }
+                    if (en.x > 110) {
+                        en.el.parentNode.removeChild(en.el);
+                        this.enemies.splice(i, 1);
+                    }
+                }
+            },
+
+            showSuccessModal() {
+                const modal = document.getElementById('success-modal');
+                const content = document.getElementById('success-modal-content');
+                const summary = document.getElementById('success-summary');
+                const btnNext = document.getElementById('btn-next-level');
+                summary.innerText = gameData[this.currentLevelId].summary;
+                
+                if (this.currentLevelId === 'unspezifisch' || this.currentLevelId === 'spezifisch') {
+                    btnNext.style.display = 'flex';
+                    if(this.currentLevelId === 'spezifisch') {
+                        btnNext.innerHTML = 'Zum System-Check <i class="fa-solid fa-clipboard-check ml-1.5"></i>';
+                    } else {
+                        btnNext.innerHTML = 'Nächste Mission <i class="fa-solid fa-forward-step ml-1.5"></i>';
+                    }
+                } else {
+                    btnNext.style.display = 'none'; 
+                }
+
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+                void modal.offsetWidth;
+                modal.classList.add('opacity-100');
+                content.classList.remove('scale-95');
+                content.classList.add('scale-100');
+            },
+
+            closeModal() {
+                const modal = document.getElementById('success-modal');
+                const content = document.getElementById('success-modal-content');
+                modal.classList.remove('opacity-100');
+                content.classList.remove('scale-100');
+                content.classList.add('scale-95');
+                setTimeout(() => {
+                    modal.classList.add('hidden');
+                    modal.classList.remove('flex');
+                }, 300);
+            },
+
+            nextLevel() {
+                this.closeModal();
+                if (this.currentLevelId === 'unspezifisch') {
+                    this.loadLevel('spezifisch');
+                } else if (this.currentLevelId === 'spezifisch') {
+                    this.loadLevel('sicherung');
+                }
+            }
+        };
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const style = document.createElement('style');
+            style.innerHTML = `
+                @keyframes spin { 100% { transform: rotate(360deg); } }
+                @keyframes spin-slow { 100% { transform: rotate(360deg); } }
+                .animate-spin-slow { animation: spin-slow 8s linear infinite; }
+            `;
+            document.head.appendChild(style);
+            
+            game.init();
+        });
+
+    </script>
+</body>
+</html>
